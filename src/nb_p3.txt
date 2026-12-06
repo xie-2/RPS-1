@@ -59,9 +59,9 @@ def judge_image(path, show=True):
 
 The five demonstration images and their expected labels are in `sample_images/`. Labels follow image position. `self_left` and `self_right` are our hands from left to right, which with our camera setup are our physical left and right hands. `opp_left` and `opp_right` are the opponent's hands from left to right in the image.
 
-> TEAM TODO: the five images currently in `sample_images/` are placeholder composites made from held-out dataset hands, so the notebook runs end to end. Replace them with five photos your team takes with the Section 3.2 setup, keep the file names `sample_1.jpg` to `sample_5.jpg`, and update `expected_labels.csv`. Try to cover the three subgame types and at least one identical pair.
+The five samples are photos taken by the team to match a shot list chosen before any testing. Together they cover the main cases: different pairs where we hold the edge (the project example and the lecture example), the same pair, an identical pair shown by the opponent, and different pairs where the opponent holds the edge. All five were taken in bright light on a dark comforter, from the player's eye level rather than from directly above the table, so the view is more oblique than the setup in Section 3.2.
 
-The placeholders were drawn and checked with an earlier version of the detector that had no noise pre-filter, and the third one needed a second draw. With the deployed detector, sample 1 loses our scissors hand against the wood-grain background. The system then gives no recommendation and states that it found three hands instead of four. We kept this case on purpose, because it shows the intended safe behaviour when perception fails. Section 4.5 measures how often this happens.
+The pipeline was not tuned on these photos. It finds all four hands and assigns them to the right player in every sample. Only sample 4 is read completely correctly. In samples 1 and 2 the opponent's Paper is read as Scissors, in sample 3 both of the opponent's hands are read as Scissors, and in sample 5 our right-hand Rock is read as Scissors. Those four recommendations are therefore computed for a wrong game state. Sections 4.6 and 5.3 analyse why this happens. With the second model of Section 4.6.1, trained on the online images plus the team's other photos, all five samples are read correctly.
 
 <<code>>
 expected = pd.read_csv(SAMPLE_DIR / "expected_labels.csv")
@@ -368,7 +368,7 @@ plt.tight_layout(); plt.show()
 <<md>>
 #### 4.4.3 Was the model choice important?
 
-The model was chosen by cross-validation on training data only. For information, the table shows how every candidate does on the test data. A spread inside the confidence intervals means the choice of classifier hardly matters once the features are invariant. That points to detection, not classification, as the part to improve.
+The model was chosen by cross-validation on training data only. For information, the table shows how every candidate does on the test data. A spread inside the confidence intervals means the choice of classifier hardly matters once the features are invariant. On data like this, detection rather than classification is the part to improve. Section 4.6 shows that a change of camera angle changes that.
 
 <<code>>
 rows = []
@@ -642,7 +642,9 @@ filename,self_left,self_right,opp_left,opp_right,lighting,background,distance,no
 img_001.jpg,P,S,P,R,daylight,wood table,arm length,
 ```
 
-> TEAM TODO: collect at least forty labelled photos (more is better) across the conditions you can create: two or three lighting levels, two or more backgrounds, different players' hands, and small tilts. Keep these photos separate from anything you use for tuning. Then rerun this section and write two or three sentences on the results in Section 5.3.
+Our real test set has thirty-two photos of the team playing. Twenty-one were taken on a dark navy comforter and eleven on a speckled kitchen counter with food packages and a pot nearby. Lighting ranges from bright daylight to a dim room, and every photo was taken from the player's eye level. The five demonstration samples are included, which is acceptable because none of these photos was used for training or tuning. The `notes` column records the original photo name, whether it is a sample and any problem with the pose. All labels were recorded by the team. Each photo was cropped to the four hands and the surface around them, so no faces or rooms are visible, and its metadata, including location, was removed. For most photos the crop is the detector's four hand boxes plus a margin. Where the detector missed a hand, the box was drawn by eye. Every crop was checked by eye so that no hand was cut.
+
+This section is the first of two tests on these photos, using the model trained on online images only. Section 4.6.1 describes the second test and why both were run.
 
 <<code>>
 REAL_DIR = DATA_DIR / "real_test"
@@ -680,9 +682,80 @@ else:
         g["scene accuracy"] = g["sum"] / g["count"]
         display(g)
     display(rt)
-    for rgb, scene, r in gallery[:6]:
+    # Every hand: true shape (rows) against predicted shape (columns); '-' = not found or wrong slot
+    truth = [r[s] for _, r in real.iterrows() for s in slots]
+    preds = [scene.labels_by_slot().get(s, "-") for _, scene, _ in gallery for s in slots]
+    display(pd.crosstab(pd.Series(truth, name="true shape"), pd.Series(preds, name="predicted")))
+    order = sorted(range(len(gallery)), key=lambda i: bool(rt["scene_ok"][i]))      # failed scenes first
+    for rgb, scene, r in [gallery[i] for i in order][:8]:
         fig, ax = plt.subplots(figsize=(7, 5)); draw_scene(ax, rgb, scene)
         ax.set_title(f"{r['filename']}  truth: " + " ".join(f"{s}={r[s]}" for s in slots), fontsize=8); plt.show()
+
+<<md>>
+#### 4.6.1 A second test: training on the online images and the team's photos together
+
+Section 4.6 is the first of two tests on the team's photos. It uses the model trained on the online images only, so the photos are completely separate from training and tuning, as the project instructions require. That test answers one question: how well does a model built only from public data work in a new setting, with new people, surfaces and a new camera angle? It also showed exactly where it fails. Almost every misread was a hand read as Scissors, which points to the camera angle, a difference that more top-down online images cannot fix.
+
+The standard remedy for this kind of domain shift is to add examples from the real setting to the training data. The second test measures whether that works. The model type, features and settings stay exactly as chosen in Section 3.6. Only the training data changes: every hand from the team's photos is added to the online training images. Testing must still never use a photo the model has seen, so we use leave-one-photo-out cross-validation. For each of the thirty-two photos, a model is trained on the online images plus the other thirty-one photos, and then reads the photo that was left out. The four hands of a photo always stay together, because they share the same light, surface and camera angle.
+
+The two tests answer different questions, so we report both. The first is the honest estimate for a setting the model has never seen. The second estimates accuracy once the system has seen examples from its own setting. It is optimistic for new people and rooms, because the held-out photo shares players, surfaces, phone and day with the photos used in training. Reporting only the first would hide that the problem can be fixed. Reporting only the second would overstate how well the system generalises. The model of Section 3.6 stays the main model of this report, so that every other result rests on a test set kept fully apart from training. The model trained on all thirty-two photos is kept as `system_combined` and used for live play (Section 4.9), where the camera sees the table from the same angle as our photos.
+
+<<code>>
+from sklearn.base import clone
+
+if len(real) == 0:
+    system_combined = system
+    print("No labelled real photos: the second test is skipped and live play uses the online-only model.")
+else:
+    # Features of every hand found in Section 4.6, labelled with the team's labels; group = photo
+    Xr, yr, gr, sr = [], [], [], []
+    pred_online = []
+    for i, (_, scene, r) in enumerate(gallery):
+        for h in scene.hands:
+            slot = f"{h.player}_{h.image_side}"
+            if slot in slots:
+                Xr.append(feature_vector(h.world)); yr.append(r[slot]); gr.append(i); sr.append(slot)
+                pred_online.append(h.shape)
+    Xr, yr, gr, sr, pred_online = np.array(Xr), np.array(yr), np.array(gr), np.array(sr), np.array(pred_online)
+
+    # Leave one photo out: online training views + the other photos -> read the held-out photo
+    pred_comb = np.empty(len(yr), dtype=object)
+    for i in np.unique(gr):
+        model_i = clone(CANDIDATES[CHOSEN]).fit(np.vstack([X_train, Xr[gr != i]]), np.concatenate([y_train, yr[gr != i]]))
+        pred_comb[gr == i] = model_i.predict(Xr[gr == i])
+
+    n_hand, n_img = 4 * len(real), len(real)
+    def scene_ok(pred):        # all four hands found, in the right slot and read correctly
+        return np.array([(gr == i).sum() == 4 and (pred[gr == i] == yr[gr == i]).all() for i in range(n_img)])
+    ok_online, ok_comb = scene_ok(pred_online), scene_ok(pred_comb)
+    rows = []
+    for label, pr, ok in [("test 1: online images only (Section 4.6)", pred_online, ok_online),
+                          ("test 2: online images + team photos (leave one photo out)", pred_comb, ok_comb)]:
+        k_h, k_s = int((pr == yr).sum()), int(ok.sum())
+        ch, cs = wilson_ci(k_h, n_hand), wilson_ci(k_s, n_img)
+        rows.append({"training data": label, "shapes correct": f"{k_h} / {n_hand}", "shape accuracy": ch[0],
+                     "95% CI (shapes)": f"[{ch[1]:.3f}, {ch[2]:.3f}]", "scenes fully correct": f"{k_s} / {n_img}",
+                     "scene accuracy": cs[0], "95% CI (scenes)": f"[{cs[1]:.3f}, {cs[2]:.3f}]"})
+    display(pd.DataFrame(rows).set_index("training data").style.format({"shape accuracy": "{:.3f}", "scene accuracy": "{:.3f}"}))
+
+    # Paired comparison on the same photos and hands: McNemar exact test on the discordant pairs
+    for unit, a, b in [("scenes", ok_online, ok_comb), ("hands", pred_online == yr, pred_comb == yr)]:
+        fixed, broken = int((~a & b).sum()), int((a & ~b).sum())
+        pval = stats.binomtest(fixed, fixed + broken, 0.5).pvalue if fixed + broken else 1.0
+        print(f"{unit}: fixed by test-2 training = {fixed}, broken = {broken}, McNemar exact p = {pval:.2e}")
+
+    display(pd.crosstab(pd.Series(yr, name="true shape"), pd.Series(pred_comb, name="predicted (test 2)")))
+
+    # The five demonstration samples under both kinds of training
+    is_sample = real["notes"].fillna("").str.contains("sample").values
+    show = lambda pred, i: " ".join(next(iter(pred[(gr == i) & (sr == s)]), "-") for s in slots)
+    display(pd.DataFrame([{"photo": real.iloc[i]["filename"], "true (self L, self R, opp L, opp R)": " ".join(real.iloc[i][slots]),
+                           "test 1": show(pred_online, i), "test 2": show(pred_comb, i)} for i in np.where(is_sample)[0]]))
+
+    # Model for live play: online images + all team photos (no test possible on these photos any more)
+    final_combined = clone(CANDIDATES[CHOSEN]).fit(np.vstack([X_train, Xr]), np.concatenate([y_train, yr]))
+    system_combined = RPS1System(detector, ShapeClassifier(final_combined, CHOSEN + " + team photos", reject_below=0.55), seed=None)
+    print(f"system_combined: {CHOSEN} trained on {len(y_train)} online views + {len(yr)} hands from the team's photos")
 
 <<md>>
 ### 4.7 How perception errors change the payoff
@@ -769,10 +842,11 @@ ax.legend(fontsize=8); plt.tight_layout(); plt.show()
 <<md>>
 ### 4.9 Live play with a webcam
 
-This cell runs one full round with the webcam (the browser camera in Colab). It is skipped unless `USE_WEBCAM = True`. It captures the Stage-1 photo, computes the recommendation and shows it, privately if `PRIVATE_MODE` is set. It then waits for the operator, captures the Stage-2 photo and announces the winner. On some systems the camera index is 1 rather than 0.
+This cell runs one full round with the webcam (the browser camera in Colab). It is skipped unless `USE_WEBCAM = True`. It captures the Stage-1 photo, computes the recommendation with `system_combined`, the model trained on the online images plus the team's photos (Section 4.6.1), and shows it, privately if `PRIVATE_MODE` is set. It then waits for the operator, captures the Stage-2 photo and announces the winner. On some systems the camera index is 1 rather than 0.
 
 <<code>>
-def live_round(camera_index=0, private=PRIVATE_MODE):
+def live_round(camera_index=0, private=PRIVATE_MODE, rps=None):
+    system = rps or system_combined             # trained on online images + team photos (Section 4.6.1)
     in_colab = "google.colab" in sys.modules
     ask = print if in_colab else input          # in Colab the Capture button does the waiting
     with (ColabCamera() if in_colab else WebcamCapture(camera_index)) as cam:

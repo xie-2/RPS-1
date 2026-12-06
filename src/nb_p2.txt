@@ -202,6 +202,8 @@ We train on the Rock-Paper-Scissors image set of de la Bruère-Terreault [6], a 
 
 The dataset images all show hands pointing left. Each training image was therefore processed at four rotations, in quarter turns, to cover every hand direction in our scenes. The features are already invariant, so this is less a data augmentation than a check that MediaPipe's landmarks stay stable under rotation. Landmarks for the training part are cached in `data/cache/`. The cache is rebuilt automatically if the original images are placed in `data/rps-cv-images/`.
 
+We trained the classifier in two ways, with the same features, model type and settings. The main model learns from the online images only. Every result in this report uses it unless stated otherwise, so the team's photographs remain a test set kept fully apart from training and tuning, as the project instructions require. A second model learns from the online images and the hands in the team's photographs together. We added it after the first test on our photos showed that the camera angle, not the shapes themselves, caused most errors, and online images taken from above cannot teach that angle. Section 4.6.1 tests the second model with leave-one-photo-out cross-validation, so no photo is ever read by a model that trained on it, and explains why both tests are reported.
+
 The four rotations of one photo are strongly correlated. Splitting them across folds would leak information, so cross-validation uses `StratifiedGroupKFold` with the photo as the group. We select the model with the one-standard-error rule [28]. Among the candidates whose mean cross-validated accuracy is within one standard error of the best, we pick the simplest. When several models are statistically tied, this favours the model least likely to overfit the quirks of one dataset.
 
 <<include:dataset>>
@@ -329,7 +331,7 @@ We use four test sets with different purposes.
 1. Strategy tests use known hand shapes and no images (Section 4.3).
 2. Held-out single-hand photos of real hands, each at four rotations, test the classifier (Section 4.4).
 3. Synthetic four-hand scenes are built from the held-out hands by cutting them out of the green background and placing them on new backgrounds with controlled rotation, lighting, blur, noise and size (Section 4.5). Every factor can be varied on its own while hands and layout stay fixed. This paired design isolates the effect of each factor. The scenes are realistic in content but not in context, so they measure robustness rather than real-world accuracy.
-4. The team's own Stage-1 photographs, labelled by hand, measure real-world accuracy (Section 4.6).
+4. The team's own Stage-1 photographs, labelled by hand, measure real-world accuracy in two tests. Test 1 reads them with the model trained on online images only, so they are fully unseen (Section 4.6). Test 2 holds each photo out in turn and reads it with a model trained on the online images plus the other photos (Section 4.6.1). Test 1 measures how the system copes with a setting it has never seen. Test 2 measures how much examples from our own setting help.
 
 The synthetic scene generator and the scoring code are below. Every random draw uses a seeded generator, so each benchmark produces the same scenes on every run.
 

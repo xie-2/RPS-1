@@ -7,12 +7,12 @@ AISE 3350A: Cyber-Physical Systems Theory. Instructor: Prof. Elvis Chen
 
 > TEAM TODO: replace the group number and the table below with your real details, then delete this line.
 
-Group: `[group number]`
+Group: `32`
 
 | Team member | Student number | Western email |
 |---|---|---|
-| `[Name 1]` | `[#########]` | `[uwo id]@uwo.ca` |
-| `[Name 2]` | `[#########]` | `[uwo id]@uwo.ca` |
+| `Shounak Bera` | `[#########]` | `[uwo id]@uwo.ca` |
+| `Deron Maat` | `[#########]` | `[uwo id]@uwo.ca` |
 | `[Name 3]` | `[#########]` | `[uwo id]@uwo.ca` |
 | `[Name 4]` | `[#########]` | `[uwo id]@uwo.ca` |
 | `[Name 5]` | `[#########]` | `[uwo id]@uwo.ca` |
@@ -24,7 +24,7 @@ The contribution statement is in [Section 7](#7-team-contributions).
 
 This project builds a complete sense, decide and act loop for the two-stage hand game Rock-Paper-Scissors-Minus-One. A camera photographs the four hands shown in Stage 1. A pretrained MediaPipe hand landmark network finds each hand and returns twenty-one 3D keypoints. A geometric rule then assigns every hand to a player, and a small classifier trained on joint-angle features labels each hand as Rock, Paper or Scissors. A zero-sum game solver computes the optimal probability of keeping each of our two hands, samples one action from that distribution and shows the recommendation on screen. A human player carries it out.
 
-On the theory side we solve the full two-stage game by backward induction. The solution answers the open questions in the Week 2 lecture. Identical-shape displays are dominated and should never be shown. In Stage 1 each of the three mixed pairs should be shown with equal probability. In Stage 2 a player should keep the shape shared with the opponent two times out of three. The player whose unshared shape beats the shared shape then has a guaranteed edge. On the engineering side we found that plain MediaPipe misses many hands in a four-hand scene, especially fists. A tiled, rotation-aware detection scheme fixed most of these misses. We also show why a landmark-based design is far more robust than a pixel classifier trained on a single-background dataset. All claims are backed by simulations and by tests with confidence intervals, kept separate for perception and for decision making.
+On the theory side we solve the full two-stage game by backward induction. The solution answers the open questions in the Week 2 lecture. Identical-shape displays are dominated and should never be shown. In Stage 1 each of the three mixed pairs should be shown with equal probability. In Stage 2 a player should keep the shape shared with the opponent two times out of three. The player whose unshared shape beats the shared shape then has a guaranteed edge. On the engineering side we found that plain MediaPipe misses many hands in a four-hand scene, especially fists. A tiled, rotation-aware detection scheme fixed most of these misses. We also show why a landmark-based design is far more robust than a pixel classifier trained on a single-background dataset. On the team's own photos we ran two tests. The first uses a classifier trained only on public online images, so the photos stay fully separate from training. It found every hand but misread some shapes, almost always as Scissors, because our camera looks across the table instead of down on it. The second adds the team's photos to the online images and tests each photo with a model that never saw it, which removed most of those misreads. We report both because they answer different questions: how the system does in a setting it has never seen, and how it does once it has seen examples of its own setting. All claims are backed by simulations and by tests with confidence intervals, kept separate for perception and for decision making.
 
 The headline numbers are collected in the table below. Each one is recomputed when the notebook runs, in the section listed.
 
@@ -34,7 +34,8 @@ The headline numbers are collected in the table below. Each one is recomputed wh
 | Classifier accuracy on held-out real hands (all orientations) | Section 4.4 |
 | Pixel baseline versus landmark pipeline under domain shift | Section 4.4.4 |
 | Four-hand scene accuracy, detector ablation, robustness curves | Section 4.5 |
-| Accuracy on the team's own photographs | Section 4.6 |
+| Accuracy on the team's own photographs, test 1 (online images only) | Section 4.6 |
+| Accuracy on the team's own photographs, test 2 (online images + team photos) | Section 4.6.1 |
 | Effect of perception errors on expected payoff | Section 4.7 |
 | End-to-end latency | Section 4.8 |
 
