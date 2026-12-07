@@ -28,7 +28,6 @@ From a zip:
 3. Runtime > Run all, and allow Google Drive access. The first cell installs MediaPipe and switches into the project folder. If Colab asks to restart the session after the install, restart and Run all again.
 4. Add your own photos to the Drive folder (`sample_images/`, `data/real_test/images/`); they persist between sessions.
 5. The live demo uses the browser camera in Colab (press Capture). `tools/capture_images.py` needs a local Python install.
-6. To submit, use File > Download > Download .ipynb, and include it with the rest of the folder.
 
 ## Using the system on your own photo
 
